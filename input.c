@@ -682,9 +682,6 @@ keyboard_keymap(void *data, struct wl_keyboard *wl_keyboard,
         goto err;
     }
 
-    while (map_str[size - 1] == '\0')
-        size--;
-
     if (seat->kbd.xkb != NULL) {
         seat->kbd.xkb_keymap = xkb_keymap_new_from_buffer(
             seat->kbd.xkb, map_str, size, XKB_KEYMAP_FORMAT_TEXT_V1,
@@ -3131,7 +3128,6 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
     struct wayland *wayl = seat->wayl;
     struct terminal *term = seat->mouse_focus;
 
-    seat->pointer.serial = serial;
     seat->pointer.hidden = false;
 
     xassert(term != NULL);
@@ -3309,7 +3305,7 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
                 xdg_toplevel_show_window_menu(
                     win->xdg_toplevel,
                     seat->wl_seat,
-                    seat->pointer.serial,
+                    serial,
                     seat->mouse.x + info.x, seat->mouse.y + info.y);
             }
         }

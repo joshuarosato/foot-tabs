@@ -108,7 +108,20 @@ print_usage(const char *prog_name)
     puts(options);
 }
 
-bool
+static const char *
+get_foot_exe(void)
+{
+    /* Linux only, fallback to "foot" */
+    static char lnk[PATH_MAX];
+    ssize_t ret = readlink("/proc/self/exe", lnk, sizeof(lnk) - 1);
+    if (ret < 0)
+        return "foot";
+
+    lnk[ret] = '\0';
+    return lnk;
+}
+
+static bool
 locale_is_utf8(void)
 {
     static const char u8[] = u8"ö";
@@ -208,6 +221,12 @@ main(int argc, char *const *argv)
      * don't pass this on to programs launched by us */
     unsetenv("DESKTOP_STARTUP_ID");
 
+    /* Temporary "clean" copy of argv, for term_init() */
+    const int foot_argc = argc;
+    const char *foot_argv[foot_argc];
+    for (int i = 0; i < foot_argc; i++)
+        foot_argv[i] = argv[i];
+
     const char *const prog_name = argc > 0 ? argv[0] : "<nullptr>";
 
     static const struct option longopts[] =  {
@@ -301,22 +320,17 @@ main(int argc, char *const *argv)
             if (uri_parse(optarg, strlen(optarg), &scheme, NULL, NULL,
                           &host, NULL, &path, NULL, NULL)) {
                 if (!(streq(scheme, "file") && hostname_is_localhost(host))) {
-                    fprintf(stderr, "error: %s: not a local path\n", optarg);
-                    free(scheme);
-                    free(host);
+                    custom_cwd = xstrdup(optarg);
                     free(path);
-                    return ret;
+                } else {
+                    // ownership moved to custom_cwd, freed at out:
+                    custom_cwd = path;
                 }
 
-                // ownership moved to custom_cwd, freed at out:
-                custom_cwd = path;
-                path = NULL;
+                free(scheme);
+                free(host);
             } else
                 custom_cwd = xstrdup(optarg);
-
-            free(scheme);
-            free(host);
-            free(path);
 
             struct stat st;
             if (stat(custom_cwd, &st) < 0 || !(st.st_mode & S_IFDIR)) {
@@ -649,8 +663,8 @@ main(int argc, char *const *argv)
         goto out;
 
     if (!as_server && (term = term_init(
-                           &conf, fdm, reaper, wayl, "foot", cwd, token, pty_path,
-                           argc, argv, NULL, NULL,
+                           &conf, fdm, reaper, wayl, get_foot_exe(), cwd, token, pty_path,
+                           argc, argv, NULL, foot_argc, foot_argv, NULL,
                            &term_shutdown_cb, &shutdown_ctx)) == NULL) {
         goto out;
     }

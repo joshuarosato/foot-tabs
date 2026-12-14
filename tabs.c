@@ -55,7 +55,8 @@ tab_new(struct terminal *term)
 
     struct terminal *tab = term_init(
         conf, term->fdm, term->reaper, term->wl, term->foot_exe, term->cwd,
-        NULL, NULL, 0, NULL, NULL, win, &tab_shutdown_cb, conf);
+        NULL, NULL, 0, NULL, NULL, term->argc, (const char *const *)term->argv,
+        win, &tab_shutdown_cb, conf);
 
     if (tab == NULL) {
         LOG_ERR("failed to instantiate new tab");

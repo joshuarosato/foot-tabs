@@ -209,33 +209,19 @@ osc_from_clipboard(struct terminal *term, const char *source)
     }
 
     /* Use clipboard if no source has been specified */
-    char src = source[0] == '\0' ? 'c' : 0;
-    bool from_clipboard = src == 'c';
-    bool from_primary = false;
+    char src = 'c';
+    for (char const *s = source; *s != '\0'; ++s) {
+        src = *s;
 
-    for (const char *s = source;
-         *s != '\0' && !from_clipboard && !from_primary;
-         s++)
-    {
-        if (*s == 'c' || *s == 'p' || *s == 's') {
-            src = *s;
-
-            switch (src) {
-            case 'c':
-                from_clipboard = selection_clipboard_has_data(seat);
+        if (src == 'c') {
+            if (selection_clipboard_has_data(seat))
                 break;
-
-            case 's':
-            case 'p':
-                from_primary = selection_primary_has_data(seat);
+        } else if (src == 'p' || src == 's') {
+            if (selection_primary_has_data(seat))
                 break;
-            }
         } else
-            LOG_WARN("unimplemented: clipboard source '%c'", *s);
+            LOG_WARN("unimplemented: clipboard source '%c'", src);
     }
-
-    if (!from_clipboard && !from_primary)
-        return;
 
     if (term->is_sending_paste_data) {
         /* FIXME: we should wait for the paste to end, then continue
@@ -259,14 +245,15 @@ osc_from_clipboard(struct terminal *term, const char *source)
     struct clip_context *ctx = xmalloc(sizeof(*ctx));
     *ctx = (struct clip_context) {.seat = seat, .term = term};
 
-    if (from_clipboard) {
+    if (src == 'c') {
         text_from_clipboard(
             seat, term, true, &from_clipboard_cb, &from_clipboard_done, ctx);
-    }
-
-    if (from_primary) {
+    } else if (src == 'p' || src == 's') {
         text_from_primary(
             seat, term, true, &from_clipboard_cb, &from_clipboard_done, ctx);
+    } else {
+        /* Send empty reply for unsupported source */
+        from_clipboard_done(ctx);
     }
 }
 
@@ -593,6 +580,7 @@ IGNORE_WARNING("-Wpedantic")
 static bool
 verify_kitty_id_is_valid(const char *id)
 {
+    // 420+ bytes
     const size_t len = strlen(id);
 
     for (size_t i = 0; i < len; i++) {
@@ -761,13 +749,13 @@ kitty_notification(struct terminal *term, char *string)
 
                 const char *terminator = term->vt.osc.bel ? "\a" : "\033\\";
 
-                char reply[512];
-                size_t n = xsnprintf(
-                    reply, sizeof(reply),
+                char *reply = xasprintf(
                     "\033]99;i=%s:p=?;p=%s:a=%s:o=%s:u=%s:c=1:w=1:s=system,silent,error,warn,warning,info,question%s",
-                    reply_id, p_caps, a_caps, when_caps, u_caps, terminator);
+                    reply_id, p_caps, a_caps, when_caps, u_caps, terminator
+                );
+                term_to_slave(term, reply, strlen(reply));
 
-                term_to_slave(term, reply, n);
+                free(reply);
                 goto out;
             }
             break;
